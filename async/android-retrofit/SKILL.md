@@ -235,7 +235,7 @@ What a `suspend` method does for each declared type, from Retrofit's `KotlinExte
 | Declared type | Status outside 200-299 | Success with no body (204, 205) |
 |---|---|---|
 | `T` | `HttpException` | **`KotlinNullPointerException`** |
-| `T?` | `HttpException` | `null` |
+| `T?` | `HttpException` | **`KotlinNullPointerException`** (Retrofit ignores the `?`, so `T?` behaves like `T`) |
 | `Unit` | `HttpException` | Completes; any body is discarded unread |
 | `ResponseBody` | `HttpException` | **`KotlinNullPointerException`** (Retrofit returns a null body for 204 and 205) |
 | `Response<T>` | Nothing is thrown; check `isSuccessful` and read `errorBody()` | `body()` returns `null` |
@@ -244,7 +244,7 @@ Transport failures (`IOException`) and converter failures are thrown for every t
 
 - Return `T` by default.
 - Return `Unit` for endpoints that answer with no content.
-- Return `Response<T>` only when the caller needs status codes, headers (pagination, ETag) or a structured error body.
+- Return `Response<T>` when a 2xx may come without a body, or when the caller needs status codes, headers (pagination, ETag) or a structured error body. For a 204 that means "nothing to show", the data source checks `isSuccessful`, throws `HttpException(response)` otherwise, and maps a null `body()` to the empty result.
 - Retrofit buffers error bodies in memory, so `errorBody()?.string()` does not block, but it can be read only once.
 
 ## 6. OkHttp configuration
@@ -329,7 +329,7 @@ internal class TokenAuthenticator @Inject constructor(
 | `IOException` | No connectivity, DNS, TLS, timeouts, connection reset |
 | `HttpException` | Non-2xx status with a body return type; `code()`, `response()?.errorBody()` |
 | `SerializationException` | Malformed or unexpected JSON; **not** an `IOException` |
-| `KotlinNullPointerException` | Empty 2xx body with a non-null return type |
+| `KotlinNullPointerException` | A 204 or 205 response with a `T`, `T?` or `ResponseBody` return type |
 
 Follow Google's data layer guide:
 
@@ -475,7 +475,7 @@ Layering
 
 Declarations
 - [ ] Methods are `suspend fun`; no `Call<T>` or Rx return types in new code.
-- [ ] The declared type matches the endpoint: nullable or `Unit` where a 2xx can be empty, `Response<T>` where the caller reads headers or error bodies.
+- [ ] The declared type matches the endpoint: `Unit` where a 2xx never has a body, `Response<T>` where a 2xx may have none or the caller reads headers or error bodies.
 - [ ] Endpoints are relative (no leading `/`), the base URL ends with `/` and comes from build configuration.
 
 Client
